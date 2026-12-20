@@ -52,7 +52,7 @@ export function createNotebook(ctx) {
   book.visible = false;
   engine.scene.add(book);
   // fixed homes. Bench: front-left of the desk, in front of the trough and right of the timer (measured clear of every
-  // prop: the desk spans z -1.04…-1.61, the trough starts at z -1.31, the stand foot at x -0.5, the timer at x -0.77).
+  // prop: the desk spans z -1.04…-1.61, the trough starts at z -1.31, the stand foot at x -0.5).
   const HOMES = { bench: { x: -0.5, z: -1.17, yaw: 0.15 } };
   function homeFor(id) {
     if (HOMES[id]) return HOMES[id];

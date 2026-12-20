@@ -29,19 +29,6 @@
   :root { --bg:#0b0f18; --ink:#eef2f8; --muted:#aeb9cc; --mars:#e8643a; --oxy:#3cc4bc; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:16px/1.5 Heebo, "Segoe UI", sans-serif; overflow:hidden; }
   canvas { display:block; }
-  #boot { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; text-align:center; padding:24px 16px;
-    background:radial-gradient(ellipse at 50% 80%, rgba(170,70,30,.55), rgba(11,15,24,.97) 70%); }
-  #boot .tag { color:var(--mars); letter-spacing:.06em; font-size:14px; }
-  #boot h1 { margin:0; font-size:clamp(36px,8vw,64px); font-weight:800; line-height:1; }
-  #boot p { margin:0; max-width:560px; color:var(--muted); }
-  .row { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
-  .btn { font:700 18px Heebo, sans-serif; border:0; border-radius:12px; padding:14px 28px; cursor:pointer; background:var(--mars); color:#fff; }
-  .btn.alt { background:#16233a; border:1px solid #3a4c6a; }
-  .btn.ghost { background:transparent; border:2px solid var(--oxy); color:var(--oxy); font-size:16px; padding:10px 22px; }
-  #resume { display:flex; flex-direction:column; align-items:center; gap:6px; }
-  #resume p { font-size:13px; }
-  .btn:disabled { opacity:.5; cursor:wait; }
-  .btn:focus-visible { outline:3px solid var(--oxy); outline-offset:3px; }
   #hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:5; background:rgba(11,15,24,.75); color:var(--muted); font-size:13px; padding:6px 14px; border-radius:999px; white-space:nowrap; pointer-events:none; }
   #cross { position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#fff; box-shadow:0 0 0 2px rgba(0,0,0,.4); z-index:5; display:none; }
   body.locked #cross { display:block; }
@@ -52,7 +39,7 @@
   #o2 .bar { height:6px; background:#2a3a55; border-radius:3px; margin-top:6px; overflow:hidden; } #o2 .bar i { display:block; height:100%; background:var(--mars); }
   #o2.low { color:#e85a4f; } #o2.low .bar i { background:#e85a4f; }
   [hidden] { display:none !important; }
-</style>
+</style><link rel="stylesheet" href="src/mission.css">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -62,19 +49,59 @@
 </head>
 <body>
 <div id="boot">
-  <div class="tag">● שידור חירום · בסיס תמר, מאדים</div>
-  <h1>מחולל החמצן</h1>
-  <p>סופת אבק השביתה את מחולל החמצן. רק אתם יכולים לגלות איך להפעיל את מחולל הגיבוי.</p>
-  <div class="row">
-    <button class="btn" id="enterVR" type="button" hidden>כניסה במשקפי VR</button>
-    <button class="btn alt" id="enter" type="button" disabled>טוען…</button>
-  </div>
-  <div id="resume" hidden>
-    <button class="btn ghost" id="resumeBtn" type="button">להמשיך מהמקום שהפסקתי</button>
-    <p id="resumeNote">הכפתורים למעלה מתחילים את הניסוי מההתחלה, עם סרט הפתיחה.</p>
-  </div>
-  <p style="font-size:13px">במחשב: גוררים כדי להסתכל, W A S D לתזוזה, לחיצה לבחירה, 1–4 קפיצה בין תחנות.</p>
+  <header class="identity">
+    <svg viewBox="0 0 78 62" width="70" height="56" aria-hidden="true">
+      <circle cx="39" cy="31" r="26" fill="#ff774d"/>
+      <path d="M14 33C-10 57 20 49 43 38S89 7 63 15" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/>
+      <circle cx="69" cy="8" r="3" fill="#83eeed"/>
+    </svg>
+    <div>בסיס תמר <small dir="ltr">TAMAR &nbsp; / &nbsp; BIO LAB 02</small></div>
+  </header>
+  <main>
+    <div class="tag"><svg viewBox="0 0 28 22" width="25" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <circle cx="14" cy="11" r="2" fill="currentColor"/><path d="M9 6q-5 5 0 10M19 6q5 5 0 10M5 2q-9 9 0 18M23 2q9 9 0 18"/>
+    </svg>שידור חירום ממאדים</div>
+    <h1>מחולל החמצן</h1>
+    <p>סופת אבק השביתה את מחולל החמצן בבסיס.<br>באיזו טמפרטורה יפיק מחולל הגיבוי הכי הרבה חמצן?</p>
+    <div class="row">
+      <button class="btn" id="enterVR" type="button" hidden>כניסה במשקפי VR</button>
+      <button class="btn" id="enter" type="button" disabled>טוען את המעבדה…</button>
+      <a class="btn alt" href="?preview">סיור במעבדה</a>
+    </div>
+    <div id="resume" hidden>
+      <button class="btn ghost" id="resumeBtn" type="button">להמשיך מהמקום שהפסקתי</button>
+      <p id="resumeNote">כפתורי הכניסה מתחילים את הניסוי מההתחלה, עם סרט הפתיחה.</p>
+    </div>
+  </main>
+  <footer>
+    <span><kbd dir="ltr">W A S D</kbd> תנועה</span>
+    <span><kbd dir="ltr">1 – 4</kbd> מעבר בין תחנות</span>
+    <span><svg width="17" height="24" viewBox="0 0 17 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <rect x="1" y="1" width="15" height="22" rx="7.5"/><path d="M8.5 5v5"/></svg>גרירה למבט סביב · לחיצה לבחירה</span>
+  </footer>
 </div>
+<nav id="tour" hidden aria-label="סיור במעבדה">
+  <a href="./">חזרה למסך הפתיחה</a>
+  <div>
+    <a href="?review=window">לחלון ולסצנות</a>
+    <button data-place="entry">ציוד מגן</button>
+    <button data-place="bench" aria-pressed="true">שולחן הניסוי</button>
+    <button data-place="robot">רובי והגרף</button>
+    <button data-place="generator">מחולל הגיבוי</button>
+  </div>
+</nav>
+<nav id="review" hidden aria-label="צפייה בסצנות">
+  <div class="clipNav">
+    <button id="clipMenu" aria-controls="clips" aria-expanded="true" hidden>כל הקטעים</button>
+    <div id="clips"></div>
+  </div>
+  <a href="?preview">חזרה לסיור</a>
+  <div id="windowControls" hidden>
+    <button data-place="window">ליד החלון</button>
+    <button data-place="bench">מהשולחן</button>
+  </div>
+  <button id="playClip" class="btn" hidden></button>
+</nav>
 <div id="hint" hidden></div>
 <div id="cross"></div>
 <div id="sub" hidden></div>

@@ -1,90 +1,164 @@
-// Suited crew figures (Azoulay, crew in the corridor) and the commander hologram. No faces: dark visors.
 import * as THREE from 'three';
 import { makeTween, ease } from '../core/tween.js';
 import { hologramMaterial } from './looks.js';
-import { clearSpot } from './clearance.js';
+import { clearSpot, route } from './clearance.js';
 
-const C_BODY = 0.2, C_HS = [0.35, 0.8, 1.25];
+const radius = .33, heights = [.28, .82, 1.25, 1.62];
+const down = new THREE.Vector3(0,-1,0);
+const angle = (a,b) => Math.atan2(b.x-a.x,b.z-a.z);
+const wrap = a => Math.atan2(Math.sin(a),Math.cos(a));
 
 export function createFigure(ctx, { hologram = false, tint = null, female = false } = {}) {
   const { engine, lab } = ctx;
-  const tween = makeTween(engine, ctx.animSpeed ?? (ctx.auto ? 8 : 1));
-  const root = (female && lab.crewFScene ? lab.crewFScene : lab.crewScene).clone(true);
-  const N = {}; root.traverse(o => { const k = o.name.replace(/_\d+$/, ''); if (o.name.startsWith('C_') && !N[k]) N[k] = o; });  // parent group wins over its _1/_2 primitives
-  const fig = N.C_root || root;
-  const holo = hologram ? hologramMaterial(engine) : null;
+  const tween = makeTween(engine, ctx.animSpeed);
+  const root = (female ? lab.crewFScene : lab.crewScene).clone(true);
+  const N = {};
+  const suit = hologram ? hologramMaterial(engine) : null;
+  const materials = new Set();
   root.traverse(o => {
+    if (o.name.startsWith('C_')) N[o.name] = o;
     if (!o.isMesh) return;
-    o.material = hologram ? holo : o.material.clone();
-    if (!hologram) o.material.envMapIntensity = 1.0;
-    if (tint && !hologram && o.material.name === 'M_suit') o.material.color.set(tint);
+    const visor = o.material.name === 'M_visor';
+    o.material = hologram && !visor ? suit : o.material.clone();
+    materials.add(o.material);
+    o.material.side = THREE.FrontSide;
+    if (o.material !== suit) {
+      o.material.envMapIntensity = visor ? 1.65 : .82;
+      if (hologram) o.material.emissive.set(0x063569);
+      else if (tint && !visor) o.material.color.set(tint);
+    }
   });
-  let pad = null;
-  if (hologram) {
-    pad = new THREE.Mesh(new THREE.CircleGeometry(0.45, 32), new THREE.MeshBasicMaterial({ color: 0x3aa0ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
-    pad.rotation.x = -Math.PI / 2; pad.position.y = 0.01; root.add(pad);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 1.9, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x3aa0ff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    beam.position.y = 0.95; root.add(beam);
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(1.12,.87),new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false,
+    vertexShader:'varying vec2 p; void main(){p=uv-.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: hologram
+      ? 'varying vec2 p; void main(){float r=length(p*vec2(1.28,1.));gl_FragColor=vec4(.22,.74,1.,(1.-smoothstep(.32,.5,r))*(.3+.56*smoothstep(.96,1.,cos(r*54.))));}'
+      : 'varying vec2 p; void main(){gl_FragColor=vec4(.025,.035,.065,.76*(1.-smoothstep(.06,.5,length(p))));}'
+  }));
+  contact.rotation.x=-Math.PI/2; contact.position.y=.008; root.add(contact);
+  const {C_torso:T, C_head:H, C_armR:A, C_elbowR:E, C_handR:W, C_root:hips}=N;
+  const sides=[-1,1].map(sign=>{
+    const s=sign===1?'R':'L';
+    return {sign,arm:N['C_arm'+s],elbow:N['C_elbow'+s],leg:N['C_leg'+s],knee:N['C_knee'+s],boot:N['C_boot'+s]};
+  });
+  for (const {arm,elbow,sign} of sides) {
+    arm.rotation.set(.085,0,sign*.127); elbow.rotation.x=-.32;
   }
-  root.visible = false;
+  root.visible=false;
   engine.scene.add(root);
-
-  let walking = 0, t = 0;
-  const off = engine.onFrame(dt => {
-    t += dt;
-    if (walking) {
-      const s = Math.sin(t * 7) * 0.5 * walking;
-      N.C_legL.rotation.x = s; N.C_legR.rotation.x = -s; N.C_armL.rotation.x = -s * 0.6; N.C_armR.rotation.x = s * 0.6;
-    } else if (!hologram) N.C_torso.rotation.z = Math.sin(t * 1.3) * 0.01;
+  let t=female?0:3, disposed=false;
+  const off=engine.onFrame(dt=>{
+    if(!root.visible)return;
+    t+=dt;
+    T.position.y=.95+.004*Math.sin(t*2.2);
+    T.rotation.z=.014*Math.sin(t*1.43);
+    H.rotation.y=.095*Math.sin(t*1.35);
   });
-
-  const faceTo = (p) => { root.lookAt(p.x, root.position.y, p.z); };
-  function turnTo(p, ms) {
-    let d = Math.atan2(p.x - root.position.x, p.z - root.position.z) - root.rotation.y;
-    while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-    if (Math.abs(d) < 0.02) return Promise.resolve();
-    const y0 = root.rotation.y;
-    return tween(ms, k => { root.rotation.y = y0 + d * k; }, ease.inOut);
+  function turnTo(p,ms=520) {
+    const y=root.rotation.y, d=wrap(angle(root.position,p)-y);
+    if(Math.abs(d)<.02)return Promise.resolve();
+    return tween(ms,k=>{
+      root.rotation.y=y+d*k;
+      T.rotation.y=.17*Math.sin(k*Math.PI)*Math.sign(d);
+    });
   }
-  ctx.track?.(root, hologram ? 'commander' : 'azoulay'); if (!hologram) ctx.body?.(root, female ? 'azoulay' : 'crew', 0.2);
-  return {
-    root, parts: N,
-    show(pos, lookAt) { root.position.copy(hologram || pos.y > 0.3 ? pos : clearSpot(ctx, pos, C_BODY, C_HS)); if (lookAt) faceTo(lookAt); root.visible = true; },
-    hide() { root.visible = false; },
-    faceTo,
-    async walkTo(to, { speed = 0.9, lookAt } = {}) {
-      to = clearSpot(ctx, to, C_BODY, C_HS);
-      const from = root.position.clone(); const d = from.distanceTo(to);
-      await turnTo(to, 350);
-      await tween(Math.max(500, (d / speed) * 1000), (k, raw) => {
-        root.position.lerpVectors(from, to, k);
-        walking = Math.min(1, Math.sin(raw * Math.PI) * 2);      // gait fades in and out with the speed
-      }, ease.inOut);
-      walking = 0;
-      await tween(200, k => { for (const n of ['C_legL', 'C_legR', 'C_armL', 'C_armR']) N[n].rotation.x *= 1 - k; });
-      if (lookAt) await turnTo(lookAt, 400);
-    },
-    turnTo: p => turnTo(p, 400),
-    async gesture(kind) {
-      const A = N.C_armR, H = N.C_head, T = N.C_torso;
-      if (kind === 'dial') {
-        await tween(400, k => { A.rotation.x = -1.25 * k; });
-        await tween(900, k => { A.rotation.y = Math.sin(k * Math.PI * 2) * 0.5; }, ease.linear);
-        await tween(400, k => { A.rotation.x = -1.25 * (1 - k); A.rotation.y = 0; });
-      } else if (kind === 'point') {
-        await tween(350, k => { A.rotation.x = -1.4 * k; });
-        await ctx.audio.wait(800);
-        await tween(350, k => { A.rotation.x = -1.4 * (1 - k); });
-      } else if (kind === 'shrug') {
-        await tween(300, k => { N.C_armL.rotation.z = -0.5 * k; A.rotation.z = 0.5 * k; H.rotation.z = 0.15 * k; });
-        await ctx.audio.wait(600);
-        await tween(300, k => { N.C_armL.rotation.z = -0.5 * (1 - k); A.rotation.z = 0.5 * (1 - k); H.rotation.z = 0.15 * (1 - k); });
-      } else if (kind === 'slump') {
-        await tween(700, k => { H.rotation.x = 0.45 * k; T.rotation.x = 0.12 * k; });
-      } else if (kind === 'unslump') {
-        await tween(500, k => { H.rotation.x = 0.45 * (1 - k); T.rotation.x = 0.12 * (1 - k); });
+  // Solve the two links in shoulder space, keeping the elbow outside the backpack.
+  async function operate(target) {
+    const dial=lab.props.P_generatorDial;
+    const goal=dial.localToWorld(new THREE.Vector3(0,0,.05));
+    const a=-E.position.y,b=-W.position.y+.066;
+    const arm=A.quaternion.clone(), elbow=E.quaternion.clone();
+    function pose(k,roll){
+      const bend=.35*k;
+      hips.position.y=-.798*(1-Math.cos(bend));
+      for(const {leg,knee,boot} of sides){
+        leg.rotation.x=boot.rotation.x=-bend; knee.rotation.x=bend*2;
       }
+      T.rotation.x=.37*k; H.rotation.x=.41*k;
+      const end=T.worldToLocal(goal.clone()).sub(A.position);
+      const d=Math.min(a+b-.0001,Math.max(.01,end.length()));
+      const dir=end.normalize();
+      const along=(a*a+d*d-b*b)/(2*d);
+      const pole=new THREE.Vector3(1,-.4,-.15).projectOnPlane(dir).normalize();
+      const joint=dir.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+      A.quaternion.setFromUnitVectors(down,joint.clone().normalize());
+      const fore=dir.multiplyScalar(d).sub(joint).normalize().applyQuaternion(A.quaternion.clone().invert());
+      E.quaternion.setFromUnitVectors(down,fore);
+      A.quaternion.slerp(arm,1-k); E.quaternion.slerp(elbow,1-k);
+      W.rotation.y=k*roll;
+    }
+    const start=dial.rotation.z;
+    await tween(720,k=>pose(k,-.62));
+    await tween(970,k=>{
+      pose(1,-.62+k*1.24);
+      dial.rotation.z=start+(target-start)*k;
+    });
+    ctx.audio.sfx('click');
+    await tween(650,k=>pose(1-k,.62));
+  }
+  ctx.track?.(root,hologram?'commander':female?'azoulay':'crew');
+  if(!hologram)ctx.body?.(root,female?'azoulay':'crew',.29,heights);
+  function faceTo(p){root.rotation.set(0,angle(root.position,p),0);}
+  return {
+    root,parts:N,faceTo,turnTo,
+    show(pos,lookAt) {
+      contact.visible=pos.y<.3;
+      root.position.copy(contact.visible ? clearSpot(ctx,pos,radius,heights) : pos);
+      if(lookAt)faceTo(lookAt);
+      root.visible=true;
     },
-    dispose() { off(); holo?.userData.dispose?.(); engine.scene.remove(root); },
+    hide(){root.visible=false;},
+    async walkTo(to,{speed=.86,lookAt}={}) {
+      const target=clearSpot(ctx,to,radius,heights);
+      const legs=route(ctx,root.position,target,radius,heights);
+      if(!legs)return;
+      for(const dest of legs){
+        const from=root.position.clone(),d=from.distanceTo(dest);
+        if(d<.01)continue;
+        await turnTo(dest);
+        await tween(1000*d/speed,(k,raw)=>{
+          const weight=Math.min(1,Math.sin(raw*Math.PI)*2.4), phase=k*d*6.6;
+          root.position.lerpVectors(from,dest,k);
+          T.rotation.y=weight*.11*Math.cos(phase);
+          hips.position.y=-weight*.033*Math.cos(phase)**2;
+          for(const {sign,leg,knee,boot,arm,elbow} of sides){
+            const stride=sign*weight*Math.cos(phase);
+            const lift=Math.max(0,sign*Math.sin(phase))*weight;
+            leg.rotation.x=.3*stride-.36*lift;
+            knee.rotation.x=.71*lift;
+            boot.rotation.x=-.26*stride-.18*lift;
+            arm.rotation.x=.085-.32*stride; elbow.rotation.x=-.32-.23*lift;
+          }
+        },k=>k*k*(3-2*k));
+      }
+      if(lookAt)await turnTo(lookAt);
+    },
+    async gesture(kind,target) {
+      if(kind==='dial')return operate(target);
+      if(kind==='slump'||kind==='unslump')return tween(650,k=>{
+        const s=kind==='slump'?k:1-k;
+        H.rotation.x=.39*s; T.rotation.x=.15*s;
+      });
+      await tween(kind==='nod'?920:1990,k=>{
+        const s=ease.inOut(Math.min(1,k*3,(1-k)*3));
+        if(kind==='nod')H.rotation.x=.24*Math.sin(k*Math.PI*2)*s;
+        if(kind==='point'){
+          A.rotation.x=.085-1.04*s; E.rotation.x=-.32-.36*s; H.rotation.z=-.14*s;
+        }
+        if(kind==='shrug'){
+          H.rotation.z=.24*s; H.rotation.x=.22*s;
+          for(const {arm,elbow,sign} of sides){
+            arm.rotation.z=sign*(.127+s*.44); elbow.rotation.x=-.32-1.05*s;
+            arm.rotation.y=sign*.35*s;
+          }
+        }
+      },ease.linear);
+    },
+    dispose(){
+      if(disposed)return;
+      disposed=true;off();suit?.userData.dispose();root.removeFromParent();
+      contact.geometry.dispose();contact.material.dispose();
+      materials.forEach(m=>m.dispose());
+    }
   };
 }

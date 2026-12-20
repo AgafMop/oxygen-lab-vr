@@ -13,10 +13,15 @@ export function createInput(engine) {
   const tmpM = new THREE.Matrix4();
 
   // ---- registration & hover highlight ----
+  function cloneForHover(m) {
+    const copy = m.clone();
+    copy.onBeforeCompile = m.onBeforeCompile;
+    return copy;
+  }
   function ownMaterials(obj) {
     obj.traverse(o => {
       if (!o.isMesh || o.userData.__ownMat) return;
-      o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
+      o.material = Array.isArray(o.material) ? o.material.map(cloneForHover) : cloneForHover(o.material);
       o.userData.__ownMat = true;
     });
   }

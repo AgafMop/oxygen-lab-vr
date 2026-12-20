@@ -1,7 +1,7 @@
 // Bench apparatus behaviour: liquids, thermometer, gas column, bubbles, tube, displays, failure FX.
 // createApparatus(ctx, {at:'bench'}) drives the real props; {at:'robot'} builds a clone set on the robot bench.
 import * as THREE from 'three';
-import { foamTexture } from './looks.js';
+import { foamTexture, waterSurface, meniscus } from './looks.js';
 import { makeTween, lerp, ease } from '../core/tween.js';
 
 const GAS_TOP = 0.21;        // inner top of the inverted cylinder (m, local)
@@ -29,9 +29,17 @@ export function createApparatus(ctx, { at = 'bench', speed = 1 } = {}) {
   if (at === 'bench') {
     ({ P_flask: flask, P_cylinder: cyl, P_bath: bath, P_trough: trough, P_timer: timer, P_thermometer: thermo } = P);
     T = { bottle3: P.P_bottle3, bottle30: P.P_bottle30, spoon: P.P_spoon, jar: P.P_yeastJar, rod: P.P_rod, stopperTube: P.P_stopperTube, stopperSealed: P.P_stopperSealed };
+    // Only copy hardware onto Robi's bench. It gets its own fluids, scales and displays.
+    for (const o of [bath,flask,trough,cyl,thermo]) o.userData.hardwareCount = o.children.length;
   } else {
     const base = wp(lab.anchors.A_robotBench);
-    const put = (o, dx, dz) => { const c = o.clone(true); c.position.set(base.x + dx, base.y, base.z + dz); group.add(c); return c; };
+    const put = (o, dx, dz) => {
+      const c = o.clone(false);
+      for (const child of o.children.slice(0,o.userData.hardwareCount)) c.add(child.clone());
+      c.position.set(base.x + dx, base.y, base.z + dz);
+      group.add(c);
+      return c;
+    };
     bath = put(P.P_bath, -0.05, -0.35); flask = put(P.P_flask, -0.05, -0.35); flask.position.y += 0.02;
     trough = put(P.P_trough, -0.05, 0.3); cyl = put(P.P_cylinder, -0.05, 0.3); cyl.position.y += 0.015;
     put(P.P_stand, -0.05, 0.52);
@@ -46,7 +54,12 @@ export function createApparatus(ctx, { at = 'bench', speed = 1 } = {}) {
   }
 
   // ---------- liquids ----------
-  const bathWater = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1, 0.25), tmat(0x4a8fd0, 0.42));
+  const waterTime = { value: 0 };
+  const bathSurface = waterSurface(.339,.249,waterTime);
+  bathSurface.position.y = .0754; bath.add(bathSurface);
+  const troughSurface = waterSurface(.288,.208,waterTime);
+  troughSurface.position.y = .078; trough.add(troughSurface);
+  const bathWater = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1, 0.25), tmat(0x036487, 0.48));
   bathWater.scale.y = 0.065; bathWater.position.y = 0.0425; bath.add(bathWater);
   const flaskLiq = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.042, 1, 32), tmat(0xbfe3ff, 0.55));
   flaskLiq.visible = false; flask.add(flaskLiq);
@@ -54,11 +67,12 @@ export function createApparatus(ctx, { at = 'bench', speed = 1 } = {}) {
   yeastLayer.position.y = 0.004; yeastLayer.visible = false; flask.add(yeastLayer);
   const foamTop = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.041, 0.006, 32), new THREE.MeshStandardMaterial({ map: foamTexture(), roughness: 0.9 }));
   foamTop.visible = false; flask.add(foamTop);
-  const troughWater = new THREE.Mesh(new THREE.BoxGeometry(0.288, 0.075, 0.208), tmat(0x3d86c8, 0.38));
+  const troughWater = new THREE.Mesh(new THREE.BoxGeometry(0.288, 0.075, 0.208), tmat(0x007a9c, 0.53));
   troughWater.position.y = 0.04; trough.add(troughWater);
   const cylWater = new THREE.Mesh(new THREE.CylinderGeometry(0.0128, 0.0128, 1, 24), tmat(0x3d86c8, 0.5));
   const cylGas = new THREE.Mesh(new THREE.CylinderGeometry(0.0127, 0.0127, 1, 24), tmat(0xeafcff, 0.22));
-  cyl.add(cylWater, cylGas);
+  const level = meniscus(.013, 0x32d1f1,.95);
+  cyl.add(cylWater, cylGas, level);
   let gasMl = 0;
   function setGas(ml) {
     gasMl = Math.max(0, Math.min(50, ml));
@@ -67,12 +81,15 @@ export function createApparatus(ctx, { at = 'bench', speed = 1 } = {}) {
     const wh = GAS_TOP - gh;
     cylWater.scale.y = wh; cylWater.position.y = wh / 2;
     cylWater.visible = wh > 0.002;
+    level.position.y = wh;
+    level.visible = gasMl < 50;
   }
   setGas(50); // starts full of air until filled
 
   // scale on the cylinder (0 at the closed top)
   const scale = ui.panel({ w: 0.032, h: 0.205, ppm: 5000, name: 'cylinderScale', realWorld: true, draw(g, W, H) {
-    g.direction = 'ltr'; g.fillStyle = '#10202a'; g.font = `600 48px "IBM Plex Mono", monospace`; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(237,253,255,.84)'; g.fillRect(71,0,W-71,H);
+    g.direction = 'ltr'; g.fillStyle = '#10202a'; g.font = `700 48px "IBM Plex Mono", monospace`; g.textBaseline = 'middle';
     const top = (0.205 - GAS_TOP + 0.005) / 0.205 * H + 30, step = (ML_M / 0.205) * H;
     for (let ml = 0; ml <= 50; ml++) {
       const y = top + ml * step;
@@ -86,7 +103,14 @@ export function createApparatus(ctx, { at = 'bench', speed = 1 } = {}) {
   const thermoCol = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 8), new THREE.MeshBasicMaterial({ color: 0xe23b2a }));
   thermo.add(thermoCol);
   let bathTemp = 22;
-  function setThermo(T) { bathTemp = T; const h = Math.max(0.01, (T / 100) * 0.23); thermoCol.scale.y = h; thermoCol.position.y = 0.012 + h / 2; }
+  const dial = bath.getObjectByName('P_bathDial');
+  function setThermo(T) {
+    bathTemp = T;
+    if (dial) dial.rotation.z = (50 - T) * .048;
+    const h = Math.max(0.01, (T / 100) * 0.23);
+    thermoCol.scale.y = h;
+    thermoCol.position.y = 0.012 + h / 2;
+  }
   setThermo(22);
 
   // displays
@@ -123,11 +147,13 @@ export function createApparatus(ctx, { at = 'bench', speed = 1 } = {}) {
 
   // ---------- bubbles ----------
   const MAXB = 140;
-  const bub = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), tmat(0xffffff, 0.7, { roughness: 0.1 }), MAXB);
+  const bub = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), tmat(0xdbfbff, 0.78, { roughness: 0.1 }), MAXB);
+  bub.renderOrder=1;
   bub.count = 0; bub.visible = false; bub.frustumCulled = false; scene.add(bub);
   const B = []; let bubRate = 0;
   const M4 = new THREE.Matrix4(), V = new THREE.Vector3(), S = new THREE.Vector3(), Q = new THREE.Quaternion();
   engine.onFrame(dt => {
+    waterTime.value += dt * (.42 + bathTemp / 100 + (bubRate > 0 ? .85 : 0));
     if (bubRate > 0) {
       const n = bubRate * dt;
       for (let i = 0; i < n + (Math.random() < n % 1 ? 1 : 0); i++) {
@@ -272,6 +298,7 @@ export function createApparatus(ctx, { at = 'bench', speed = 1 } = {}) {
     async runTrial(volume, seconds = 6) {
       audio.sfx('bubbles', true);
       foamTop.visible = true; foamTop.position.y = 0.024;
+      foamTop.scale.y = 1;
       const from = gasMl;
       bubRate = 20 + volume * 2;
       await tween(seconds * 1000, (k, raw) => { setGas(lerp(from, from + volume, raw)); tDisp?.redraw(60 * (1 - raw)); foamTop.scale.y = 1 + raw * 3; }, ease.linear);

@@ -18,6 +18,8 @@ import * as ch0 from './chapters/ch0_intro.js';
 import * as ch1 from './chapters/ch1_hypothesis.js';
 import { createMood } from './fx/mood.js';
 import { createLabSigns } from './ui/labSigns.js';
+import { createGraphWall } from './ui/graphWall.js';
+import { azoulayScene } from './chapters/ch3_events.js';
 import * as ch2 from './chapters/ch2_bench.js';
 import * as ch3 from './chapters/ch3_robot.js';
 import * as ch4 from './chapters/ch4_graph.js';
@@ -42,10 +44,12 @@ const input = createInput(engine);
 const ui = createUI(engine, input, { audit: TEST });
 const audio = createAudio(ui, { fast: AUTO });
 const seed = Number(params.get('seed')) || (Date.now() % 100000);
-const storage = createStorage();
+const review = params.get('review');
+const storage = review ? createStorage(null) : createStorage();
 const game = createGame({ seed, storage });
 const ctx = { engine, input, ui, audio, game, storage, ready: false, params, auto: AUTO, seed, demo: params.has('demo') };
 ctx.animSpeed = Number(params.get('animspeed')) || (AUTO ? 8 : 1);    // ?animspeed=1: auto choices at real animation speed
+ctx.review = review;
 if (TEST) {          // motion audit: a visible tracked object must not jump (> 5 cm per frame at real speed) outside a fade
   ctx.motionAudit = []; const tracked = new Map(), seenJump = new Set(), P = new THREE.Vector3();
   ctx.track = (o, name) => { if (o && !tracked.has(o)) tracked.set(o, { name, last: null, vis: false }); };
@@ -135,7 +139,7 @@ function resetAmbience() {
 }
 
 async function boot() {
-  const needIntro = !params.get('only') || params.get('only') === 'intro';    // every visit starts with the film unless the student resumes
+  const needIntro = review==='intro' || (!review && !params.has('preview') && (!params.get('only') || params.get('only') === 'intro'));
   if (needIntro && !params.has('novideo') && (!AUTO || params.has('video'))) ctx.introVideoSrc = createIntroVideo();   // preload while the lab loads
   ctx.lab = await loadLab(engine);
   for (const [n, o] of Object.entries(ctx.lab.props)) if (!/_\d+$/.test(n)) ctx.track?.(o, n);   // whole props, not their sub-meshes
@@ -144,7 +148,12 @@ async function boot() {
   const st = ctx.lab.stationNodes.robot; st.position.x = 1.1; st.position.z = 0.55;
   st.userData.yaw = Math.atan2(-(3.5 - 1.1), -(0.75 - 0.55));
   ctx.lab.discs.robot.position.x = 1.1; ctx.lab.discs.robot.position.z = 0.55;
+  // Frame both the control panel and the crew. Leave a clear aisle to the left of the desk.
+  ctx.lab.stationNodes.generator.position.set(-1.34,0,-.21);
+  ctx.lab.stationNodes.generator.userData.yaw = 1.43;
+  ctx.lab.discs.generator.position.set(-1.34,.006,-.21);
   for (const [id, node] of Object.entries(ctx.lab.stationNodes)) ctx.loco.addStation(id, node, ctx.lab.discs[id]);
+  ctx.loco.stations.window = {pos:new THREE.Vector3(.48,0,-2.48),yaw:0};
   await ctx.loco.goTo('bench', { fade: false });
   ctx.app = createApparatus(ctx);
   ctx.robi = createRobi(ctx);
@@ -153,6 +162,26 @@ async function boot() {
   ctx.notebook = createNotebook(ctx);
   ctx.robi.placeNear(new THREE.Vector3(0, 0, -1.42), new THREE.Vector3(1.0, 0, 0.45), { instant: true });
   await ui.fontsReady;
+  if (review) return reviewScene();
+  if (params.has('preview')) {
+    const { A_graphWall, A_robotBench } = ctx.lab.anchors;
+    ctx.graph = createGraphWall(ctx, A_graphWall);
+    ctx.robotApp = createApparatus(ctx, { at: 'robot' });
+    ctx.robi.placeNear(A_robotBench.getWorldPosition(new THREE.Vector3()), new THREE.Vector3(-.55,0,.75), {instant:true});
+    const seat = ctx.loco.stations.robot.pos;
+    ctx.robi.root.lookAt(seat.x,0,seat.z);
+    $('boot').hidden = true;
+    $('tour').hidden = false;
+    const stations = $('tour').querySelectorAll('button');
+    let current = ctx.loco.current;
+    for (const button of stations) button.onclick = () => ctx.loco.goTo(button.dataset.place);
+    engine.onFrame(() => {
+      if (current === ctx.loco.current) return;
+      current = ctx.loco.current;
+      for (const button of stations) button.setAttribute('aria-pressed', String(button.dataset.place === current));
+    });
+    return;
+  }
   $('enter').disabled = false; $('enter').textContent = 'כניסה במחשב';
   const vr = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
   if (vr) $('enterVR').hidden = false;
@@ -161,6 +190,63 @@ async function boot() {
     $('resume').hidden = false;
     $('resumeBtn').textContent = `להמשיך מהפרק „${CH_NAMES[saved.chapter]}”${vr ? ' (במשקפי VR)' : ''}`;
     $('resumeBtn').onclick = () => { ctx.resume = true; start(vr); };
+  }
+}
+
+async function reviewScene() {
+  const sceneIds = { window:'החלון', intro:'סרט הפתיחה', azoulay:'ד״ר אזולאי', rescue:'הצלת הבסיס', life:'המסדרון', end:'הסיום' };
+  $('boot').hidden = true;
+  $('review').hidden = false;
+  for (const [id,label] of Object.entries(sceneIds)) {
+    const a = document.createElement('a');
+    a.href = '?review='+id; a.textContent = label;
+    if (review === id) a.setAttribute('aria-current','page');
+    $('clips').append(a);
+  }
+  ctx.ready = true;
+  if (!Object.hasOwn(sceneIds,review) || review === 'window') {
+    $('windowControls').hidden=false;
+    await ctx.loco.goTo('window',{fade:false});
+    for (const button of $('windowControls').querySelectorAll('button')) {
+      button.onclick = () => ctx.loco.goTo(button.dataset.place);
+    }
+    return;
+  }
+  const toggle=$('clipMenu');
+  toggle.onclick=()=>{
+    $('clips').hidden=!$('clips').hidden;
+    toggle.setAttribute('aria-expanded',String(!$('clips').hidden));
+  };
+  const chapter=review==='azoulay'?'robot':review;
+  seedFor(chapter);
+  if (review==='end'||review==='life') {
+    game.s.flags.rescued=true;
+    ctx.mood.set({light:1,gen:1});
+    game.award('o2Keepers');
+    game.addScore(1800);
+  }
+  const play=$('playClip');
+  play.textContent='▶  '+sceneIds[review];
+  play.hidden=false;
+  await new Promise(resolve=>{ play.onclick=()=>{
+    audio.unlock();
+    if (review==='intro') primeIntroVideo(ctx.introVideoSrc);
+    play.hidden=true;
+    toggle.hidden=false;
+    toggle.click();
+    resolve();
+  }; });
+  if (review==='azoulay') {
+    const scope=createScope(ctx);
+    try { await azoulayScene(ctx,scope); } finally {scope.cleanup();}
+  } else await runChapter(review);
+  window.__gameDone=true;
+  if (review!=='end') {
+    play.textContent='צפייה חוזרת';
+    if ($('clips').hidden) toggle.click();
+    toggle.hidden=true;
+    play.onclick=()=>location.reload();
+    play.hidden=false;
   }
 }
 

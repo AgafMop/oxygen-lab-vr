@@ -128,7 +128,8 @@ export async function run(ctx, scope) {
     const st = ctx.loco.stations.generator.pos;
     const spot = consoleSpot(ctx);
     azoulay.show(spot.pos, st);
-    commander.show(new THREE.Vector3(st.x - 1.5, 0, st.z + 1.0), st);
+    commander.root.scale.setScalar(.84);
+    commander.show(spot.projection, st);
     ctx.introPhase = 'inside';
     await engine.nextFrame();
     if (skipBtn) ui.inFront(skipBtn.mesh, 1.2, 0.45);

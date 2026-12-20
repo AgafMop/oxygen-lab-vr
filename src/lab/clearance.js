@@ -52,6 +52,7 @@ export function pathClear(ctx, a, b, r, heights) {
 
 /** Waypoints from a to b: direct when clear, else around the obstacle via one detour point; null when none works. */
 export function route(ctx, a, b, r, heights) {
+  if (!isClear(ctx,b,r,heights)) return null;
   if (pathClear(ctx, a, b, r, heights)) return [b];
   const mid = new THREE.Vector3().lerpVectors(a, b, 0.5), dir = new THREE.Vector3().subVectors(b, a).setY(0).normalize();
   const side = new THREE.Vector3(-dir.z, 0, dir.x);

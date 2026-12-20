@@ -25,6 +25,8 @@ export function createMood(ctx) {
     t += dt;
     const fl = flickerAt();
     const L = state.light * fl;
+    lab.lights.sun.intensity = 1.32 * (.3 + .7 * L);
+    lab.lights.soft.intensity = .61 * L;
     for (const m of statics) m.lightMapIntensity = TUNE.lightMapIntensity * L;
     for (const [m, base] of leds) m.emissiveIntensity = base * L;
     const pulse = state.alarm * (0.5 + 0.5 * Math.sin(t * 6));

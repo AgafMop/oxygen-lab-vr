@@ -98,6 +98,60 @@ test('notebook: hypothesis, protocol, results with a struck reading, log and con
   expect(errors).toEqual([]);
 });
 
+test('preview: stations can be visited without starting a chapter', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('/?test&preview');
+  await expect(page.locator('#tour')).toBeVisible();
+  for (const id of ['entry', 'robot', 'generator', 'bench']) {
+    const button = page.locator(`#tour [data-place="${id}"]`);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForFunction(() => window.__ctx.engine.fadeLevel() === 0);
+  }
+  expect(await page.evaluate(() => window.__runs || 0)).toBe(0);
+  await expect(page.locator('#o2')).toBeHidden();
+  await page.locator('#tour > a').click();
+  await expect(page.locator('#enter')).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test('review: working window, dial contact and isolated results', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  await page.goto('/?test&review=window');
+  await expect(page.locator('#clips a')).toHaveCount(6);
+  await page.evaluate(()=>localStorage.setItem('oxylab.v1','"original"'));
+  const outside=()=>page.evaluate(()=>{
+    const c=window.__ctx, world=c.lab.root.getObjectByName('TamarExterior');
+    return {station:c.loco.current, visible:world?.visible, z:c.engine.rig.position.z};
+  });
+  const near=await outside();
+  expect(near).toMatchObject({station:'window',visible:true});
+  await page.click('#windowControls [data-place=bench]');
+  await page.waitForFunction(()=>window.__ctx.loco.current==='bench');
+  expect((await outside()).z).toBeGreaterThan(near.z+1);
+  await page.goto('/?test&auto&review=azoulay&animspeed=1');
+  await page.click('#playClip');
+  await page.waitForFunction(()=>window.__ctx.lab.props.P_generatorDial.rotation.z<-.25);
+  expect(await page.evaluate(()=>{
+    const c=window.__ctx, v=c.robi.root.position.clone();
+    const hand=c.engine.scene.getObjectByName('C_handR').localToWorld(v.clone().set(0,-.066,0));
+    return hand.distanceTo(c.lab.props.P_generatorDial.localToWorld(v.set(0,0,.05)));
+  })).toBeLessThan(.012);
+  await page.waitForFunction(()=>window.__gameDone===true);
+  expect(await page.evaluate(()=>[...window.__ctx.collisionAudit,...window.__ctx.motionAudit])).toEqual([]);
+  await page.goto('/?test&auto&review=end');
+  await page.click('#playClip');
+  await page.waitForFunction(()=>window.__gameDone===true);
+  expect(await page.evaluate(()=>localStorage.getItem('oxylab.v1'))).toBe('"original"');
+  await expectTextFits(page);
+  expect(errors).toEqual([]);
+});
+
 test('boots and teleports', async ({ page }) => {
   const errors = await boot(page, '&nogame');
   await page.waitForTimeout(800);
@@ -339,7 +393,7 @@ for (const ch of ['intro', 'robot', 'rescue', 'life']) {   // (bench: Robi stays
 test('chapter 6: the fever case shows a patient in the bed', async ({ page }) => {
   const errors = await boot(page, '&auto&only=life');
   await page.waitForFunction(() => window.__ctx.loco.current === 'case1' && window.__ctx.patientVisible === true, null, { timeout: 170_000 });
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => window.__ctx.patientVisible && window.__ctx.engine.fadeLevel()===0);
   await page.screenshot({ path: `${SHOTS}/ch6-patient.png` });
   expect(errors).toEqual([]);
 });
@@ -541,15 +595,16 @@ test('chapter 5 auto: the generator is set to the student peak and the base is s
 test('chapter 6 auto: four life cases in the corridor, then back to the lab', async ({ page }) => {
   const errors = await boot(page, '&auto&only=life');
   await page.waitForFunction(() => window.__ctx.loco.current === 'case1', null, { timeout: 170_000 });
-  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__ctx.engine.camera.far)).toBeLessThan(18);
+  await page.waitForFunction(() => window.__ctx.patientVisible && window.__ctx.engine.fadeLevel()===0);
   await page.screenshot({ path: `${SHOTS}/ch6-case1.png` });
-  await page.waitForFunction(() => window.__ctx.loco.current === 'case2', null, { timeout: 170_000 });
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => window.__ctx.loco.current === 'case2' && window.__ctx.engine.fadeLevel()===0, null, { timeout: 170_000 });
   await page.screenshot({ path: `${SHOTS}/ch6-case2.png` });
   await page.waitForFunction(() => window.__chapterDone === 'life', null, { timeout: 170_000 });
   const s = await page.evaluate(() => ({ badges: window.__ctx.game.s.badges, at: window.__ctx.loco.current }));
   expect(s.badges).toContain('lifeScience');
   expect(s.at).toBe('bench');
+  expect(await page.evaluate(() => window.__ctx.engine.camera.far)).toBe(400);
   const calls = await page.evaluate(() => window.__budget.life.calls);
   expect(calls).toBeLessThanOrEqual(150);
   await expectTextFits(page);

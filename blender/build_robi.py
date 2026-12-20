@@ -40,7 +40,18 @@ band = cyl('band', 0.203, 0.035, (0, 0, Z0 + 0.2), M['orange'], 48, cap=False)
 chest = cyl('chest', 0.035, 0.01, (0, -0.197, Z0 + 0.28), M['glow'], 24)
 chest.rotation_euler = (math.pi / 2, 0, 0)
 skirt = cyl('skirt', 0.09, 0.05, (0, 0, Z0 - 0.01), M['dark'], 32, r2=0.07)
-body = join([body, band, chest, skirt], 'R_body')
+extras = []
+for z,r,h,m in [(.385,.095,.021,'joint'),(.414,.148,.012,'dark'),(.532,.201,.011,'dark'),(.581,.204,.008,'joint')]:
+    extras.append(cyl('collar',r,h,(0,0,z),M[m],40))
+for r,y,h,m in [(.057,-.187,.014,'dark'),(.05,-.196,.011,'joint'),(.042,-.201,.009,'dark')]:
+    o=cyl('bezel',r,h,(0,y,.64),M[m],32)
+    o.rotation_euler.x=math.pi/2
+    extras.append(o)
+chest.location.y=-.207
+for i in range(7):
+    x=(i-3)*.014
+    extras.append(box('vent',(.007,.015,.033),(x,-.182+x*x*3,.489),M['dark'],.003))
+body = join([body, band, chest, skirt]+extras, 'R_body')
 pivot(body, (0, 0, Z0)); parent(body, root)
 
 thr = cyl('R_thruster', 0.065, 0.08, (0, 0, Z0 - 0.07), M['glow'], 32, r2=0.03)
@@ -56,7 +67,17 @@ ear_l = cyl('earL', 0.04, 0.03, (-0.18, 0, HZ + 0.1), M['orange'], 24); ear_l.ro
 ear_r = cyl('earR', 0.04, 0.03, (0.18, 0, HZ + 0.1), M['orange'], 24); ear_r.rotation_euler = (0, math.pi / 2, 0)
 ant = cyl('ant', 0.006, 0.12, (0.08, 0.02, HZ + 0.27), M['joint'], 8)
 antb = cyl('antb', 0.018, 0.03, (0.08, 0.02, HZ + 0.34), M['orange'], 16)
-head = join([head, visor, ear_l, ear_r, ant, antb, neck], 'R_head')
+extras = []
+for side in (-1,1):
+    for r,x,h,m in [(.056,.17,.018,'dark'),(.034,.195,.006,'joint'),(.022,.2,.006,'dark'),(.011,.205,.006,'glow')]:
+        d=cyl('ear',r,h,(side*x,0,HZ+.1),M[m],24)
+        d.rotation_euler.y=math.pi/2
+        extras.append(d)
+    for i in range(3):
+        extras.append(box('vent',(.008,.063,.009),(side*.167,.013,HZ+.165+i*.011),M['dark'],.003))
+extras.append(cyl('antennaBase',.018,.03,(.08,.02,HZ+.225),M['dark'],16))
+extras.append(cyl('antennaLED',.015,.01,(.08,.02,HZ+.36),M['glow'],16))
+head = join([head, visor, ear_l, ear_r, ant, antb, neck]+extras, 'R_head')
 pivot(head, (0, 0, Z0 + 0.42)); parent(head, root)
 
 face = box('R_face', (0.25, 0.004, 0.13), (0, -0.134, HZ + 0.1), M['glow'])
@@ -70,7 +91,9 @@ def arm(side):
     cuff = cyl('cuff', 0.038, 0.025, (x + 0.02 * side, 0, Z0 + 0.04), M['orange'], 20)
     f1 = box('f1', (0.012, 0.022, 0.05), (x + 0.02 * side - 0.016, 0, Z0 + 0.0), M['dark'], 0.004)
     f2 = box('f2', (0.012, 0.022, 0.05), (x + 0.02 * side + 0.016, 0, Z0 + 0.0), M['dark'], 0.004)
-    a = join([sh, up, cuff, f1, f2], 'R_armL' if side < 0 else 'R_armR')
+    extra=[cyl('grip',.036,.027,(x+.02*side,0,Z0+.143),M['dark'],20),
+           cyl('grip',.039,.01,(x+.02*side,0,Z0+.06),M['joint'],20)]
+    a = join([sh, up, cuff, f1, f2]+extra, 'R_armL' if side < 0 else 'R_armR')
     pivot(a, (x, 0, Z0 + 0.27)); parent(a, body)
     return a
 

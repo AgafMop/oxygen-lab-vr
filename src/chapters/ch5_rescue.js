@@ -11,14 +11,18 @@ const DIAL = [20, 25, 30, 35, 40, 45, 50, 55, 60];
 export async function run(ctx, scope) {
   const { loco, robi, game, audio, ui, input, mood, lab, engine } = ctx;
   const tween = makeTween(engine, ctx.animSpeed ?? (ctx.auto ? 8 : 1));
-  await loco.goTo('generator');
+  await engine.fade(1,200);
+  await loco.goTo('generator',{fade:false});
   const st = loco.stations.generator.pos;
-  robi.placeNear(st, new THREE.Vector3(-0.3, 0, 1.0));
+  robi.placeNear(st, new THREE.Vector3(-1.13,0,-1.34), {instant:true});
   const azoulay = scope.add(createFigure(ctx, { female: true }));
   const commander = scope.add(createFigure(ctx, { hologram: true }));
   const spot = consoleSpot(ctx);
   azoulay.show(spot.pos, spot.look);
-  commander.show(new THREE.Vector3(st.x - 1.5, 0, st.z + 1.0), st);
+  commander.root.scale.setScalar(.84);
+  commander.show(spot.projection, st);
+  await engine.nextFrame();
+  await engine.fade(0,320);
   mood.set({ alarm: 0.35 });
 
   // generator bubbles (inside the glass column)
@@ -50,15 +54,15 @@ export async function run(ctx, scope) {
     c.mesh.position.set(-(DIAL.length / 2 - i - 0.5) * 0.085, 0, 0.01); b.add(c.mesh);
     return c;
   });
-  const dial = lab.props.P_generatorDial;
   let strength = 1;
   for (;;) {
-    const T = await scope.guard(new Promise(r => { onPick = r; if (ctx.auto) setTimeout(() => input.select(chips[DIAL.indexOf(DIAL.reduce((a, c) => Math.abs(c - best) < Math.abs(a - best) ? c : a))].mesh), 60); }));
+    const T = await scope.guard(new Promise(r => { onPick = r; if (ctx.auto || ctx.review) setTimeout(() => input.select(chips[DIAL.indexOf(DIAL.reduce((a, c) => Math.abs(c - best) < Math.abs(a - best) ? c : a))].mesh), ctx.auto?60:1600); }));
     chips.forEach(c => c.setState(c.mesh === chips[DIAL.indexOf(T)].mesh ? 'sel' : 'idle'));
     audio.sfx('click');
     strength = Math.min(1, trueRate(T) / trueRate(44));   // against the real optimum: data bent by a kept outlier shows
-    azoulay.gesture('dial');
-    await tween(900, k => { dial.rotation.z = -k * (T / 60) * Math.PI * 1.5; });
+    b.visible=false;
+    await azoulay.gesture('dial',-2.15*(T-20)/40);
+    b.visible=true;
     await Promise.all([mood.to('gen', 0.15 + 0.85 * strength, 1500), tween(1500, k => { flow = strength * k; })]);
     if (Math.abs(T - best) <= 5) break;
     if (first) game.markDecision(false);
@@ -72,11 +76,9 @@ export async function run(ctx, scope) {
   audio.sfx('win');
   await Promise.all([mood.to('alarm', 0, 1200), mood.to('light', 1, 1500), mood.to('gen', 0.15 + 0.85 * strength, 1500)]);
   robi.face('wow');
-  await scope.say('c5_ok');
-  azoulay.gesture('slump');
-  await scope.say('c5_azoulay');
-  azoulay.gesture('unslump');
-  await scope.say('c5_commander');
+  await Promise.all([scope.say('c5_ok'),azoulay.turnTo(st)]);
+  await Promise.all([scope.say('c5_azoulay'),azoulay.gesture('nod')]);
+  await Promise.all([scope.say('c5_commander'),commander.gesture('nod')]);
   game.s.flags.rescued = true;
   game.s.o2 = Math.min(360, game.s.o2 + 90); game.spend(0);     // the generator refills the base reserve
   robi.face('happy');

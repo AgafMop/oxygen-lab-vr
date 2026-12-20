@@ -20,40 +20,54 @@ export async function decide(ctx, scope, [yesLabel, noLabel], { station = 'robot
 /** Where Azoulay stands to work the generator console: in front of the dial (toward the room), facing it. */
 export function consoleSpot(ctx) {
   const dial = ctx.lab.props.P_generatorDial.getWorldPosition(new THREE.Vector3());
-  const st = ctx.loco.stations.generator.pos;
-  const toRoom = new THREE.Vector3(st.x - dial.x, 0, st.z - dial.z).normalize();
-  const side = new THREE.Vector3(-toRoom.z, 0, toRoom.x);
-  return { pos: new THREE.Vector3(dial.x, 0, dial.z).addScaledVector(toRoom, 0.48).addScaledVector(side, 0.12), look: new THREE.Vector3(dial.x, 0, dial.z) };
+  return {
+    pos:new THREE.Vector3(dial.x+.17,0,dial.z+.48),
+    look:new THREE.Vector3(dial.x+.27,0,dial.z),
+    projection:new THREE.Vector3(-3.36,0,-1.66)
+  };
 }
 
 export async function azoulayScene(ctx, scope) {
-  const { loco, mood, lab, audio, engine } = ctx;
-  const tween = makeTween(engine, ctx.animSpeed ?? (ctx.auto ? 8 : 1));
-  await loco.goTo('generator');
+  const { loco, mood, lab, audio, engine, robi } = ctx;
+  const tween = makeTween(engine, ctx.animSpeed);
   const st = loco.stations.generator.pos;
+  const spot = consoleSpot(ctx);
   const az = scope.add(createFigure(ctx, { female: true }));
   const cmd = scope.add(createFigure(ctx, { hologram: true }));
-  az.show(new THREE.Vector3(st.x - 1.5, 0, st.z + 1.6), st);
+  const previous = robi.root.position.clone();
+  await engine.fade(1,220);
+  await loco.goTo('generator',{fade:false});
+  az.show(new THREE.Vector3(-3.08,0,1.47),spot.pos);
+  robi.placeNear(st,new THREE.Vector3(-1.13,0,-1.34),{instant:true});
   ctx.storyPhase = 'azoulay';
-  await scope.say('azoulay_1');
-  const spot = consoleSpot(ctx);
-  await az.walkTo(spot.pos, { lookAt: spot.look });
+  await engine.nextFrame();
+  await engine.fade(0,360);
   const dial = lab.props.P_generatorDial;
-  await Promise.all([az.gesture('dial'), tween(900, k => { dial.rotation.z = -k * Math.PI * 1.5; })]);
-  audio.say('azoulay_2');
-  await mood.to('gen', 0.02, 1800);              // too hot: the generator's enzymes stop working
+  await Promise.all([scope.say('azoulay_1'),(async()=>{
+    await az.walkTo(spot.pos, { lookAt: spot.look });
+    await az.gesture('dial',-2.15);
+  })()]);
+  robi.face('oops');
   audio.sfx('alarm'); mood.set({ alarm: 1 });
-  cmd.show(new THREE.Vector3(st.x - 1.5, 0, st.z + 1.0), st);
+  await Promise.all([scope.say('azoulay_2'),mood.to('gen',.02,1800),az.gesture('slump')]);
+  cmd.root.scale.setScalar(.84);
+  cmd.show(spot.projection,st);
+  await Promise.all([az.gesture('unslump'),tween(550,k=>{cmd.root.scale.y=.84*k;})]);
   if (ctx.params.has('hold')) await scope.guard(new Promise(r => setTimeout(r, 4000)));
-  await scope.say('azoulay_3');
-  await az.turnTo(st); await az.gesture('shrug');
-  await scope.say('azoulay_4');
-  await scope.say('azoulay_5');
+  await Promise.all([scope.say('azoulay_3'),az.turnTo(cmd.root.position),cmd.gesture('point')]);
+  await az.turnTo(st);
+  await Promise.all([scope.say('azoulay_4'),az.gesture('shrug')]);
+  await Promise.all([scope.say('azoulay_5'),cmd.gesture('nod')]);
   ctx.game.note('ד״ר אזולאי כיוונה את המחולל ל-60° בלי לבדוק, והחמצן צנח!');
-  await Promise.all([tween(700, k => { dial.rotation.z = -Math.PI * 1.5 * (1 - k); }), mood.to('gen', 0.15, 1500), mood.to('alarm', 0, 1500)]);
+  await Promise.all([tween(700,k=>{dial.rotation.z=-2.15*(1-k);}),mood.to('gen',.15,1500),mood.to('alarm',0,1500)]);
+  await engine.fade(1,240);
   az.dispose(); cmd.dispose();
   ctx.storyPhase = null;
-  await loco.goTo('robot');
+  await loco.goTo('robot',{fade:false});
+  robi.face('happy');
+  robi.placeNear(previous,new THREE.Vector3(),{instant:true});
+  await engine.nextFrame();
+  await engine.fade(0,280);
 }
 
 /** Orange leak bubbles escaping the robot flask's stopper while `p` runs. */

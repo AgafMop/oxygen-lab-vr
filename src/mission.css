@@ -1,0 +1,111 @@
+#boot {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: auto;
+  padding: 5vh 6vw;
+  background:
+    linear-gradient(0deg, #06101de8, transparent 24%),
+    linear-gradient(90deg, transparent 26%, #09172336 44%, #071523e8 81%, #05121cf7),
+    url('../assets/tamar.webp') 12% 50% / cover no-repeat #0b1821;
+}
+.identity, .tag, .row, #boot footer, #boot footer span, #tour div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.identity { font-size: 24px; font-weight: 800; line-height: 1.25; }
+.identity small { display: block; font: 600 11px/1.8 "Segoe UI", sans-serif; letter-spacing: .14em; color: #b9d5df; }
+#boot main { margin: auto 0; padding: 40px 0; }
+.tag { font-weight: 600; color: #ffa375; font-size: clamp(17px, 1.5vw, 24px); }
+#boot h1 {
+  font-size: clamp(50px, 7.3vw, 134px);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -.045em;
+  color: #fff;
+  margin: 10px -.035em 16px 0;
+}
+#boot p { margin: 0; font-size: clamp(17px, 1.62vw, 30px); line-height: 1.58; color: #e2ecf1; }
+.row { margin-top: clamp(24px,5vh,46px); flex-wrap: wrap; }
+.btn, #tour a, #tour button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-sizing: border-box;
+  text-decoration: none;
+  font: 700 19px/1.35 Heebo, "Segoe UI", sans-serif;
+  color: #1b1715;
+  padding: 15px 30px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: #ff8858;
+  transition: background-color .18s, transform .18s;
+}
+#enter:not(:disabled)::after { content: ''; margin-right: 21px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.btn:disabled { cursor: wait; background-color: #c0cfd6; }
+.btn.alt, #tour a { background: #0b2130b8; color: white; border-color: #afcdd583; }
+.btn.ghost { color: #83eeed; background: transparent; padding: 0; margin-top: 18px; }
+#boot #resumeNote { font-size: 14px; color: #bfceda; }
+.btn:enabled:hover { background-color: #ffa37d; transform: translateY(-2px); }
+.btn.alt:hover, #tour a:hover, #tour button:hover { background-color: #285064; }
+.btn.ghost:hover { background-color: transparent; text-decoration: underline; }
+:is(button,a):focus-visible { outline: 3px solid #96f8fa; outline-offset: 4px; }
+#boot footer { color: #c3d1da; gap: 28px; flex-wrap: wrap; font-size: 15px; }
+#boot footer span { gap: 9px; }
+kbd { color: white; font: 600 13px/1.6 "Segoe UI", sans-serif; padding: 2px 9px; border: 1px solid #b0ced057; border-radius: 5px; background: #21323d9e; }
+#tour { position: fixed; inset: 20px 22px auto; z-index: 7; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+#tour a, #tour button, #tour div { pointer-events: auto; }
+#tour div, #tour a { background: #091926ed; border: 1px solid #b7e2f655; border-radius: 11px; box-shadow: 0 4px 24px #07152440; }
+#tour div { padding: 4px; gap: 2px; }
+#tour a, #tour button { color: white; font-size: 15px; padding: 10px 16px; }
+#tour button { background: transparent; border-radius: 7px; }
+#tour button[aria-pressed=true] { background: #9de9e4; color: #0b2431; }
+#o2 { background: #091926ed; box-shadow: inset 0 0 0 1px #b7e2f655; color: #97e9e7; }
+#o2 .bar i { background: #67dfd4; }
+#sub { background: #071724ed; border-right: 4px solid #79d6d3; border-radius: 8px; }
+@media (prefers-reduced-motion:no-preference) {
+  #boot main { animation: reveal .48s ease-out both; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(9px); } }
+}
+@media (max-width: 800px), (max-aspect-ratio: 1/1) {
+  #boot {
+    padding: 4vh 6vw;
+    background: linear-gradient(0deg,#071520 8%,#071520e8 35%,transparent 67%,#08172e80),
+      url('../assets/tamar.webp') 5% 0% / auto 68% no-repeat #071520;
+  }
+  .identity { font-size: 19px; }
+  .identity svg { width: 46px; }
+  #boot main { margin: auto 0 0; padding: 29vh 0 2vh; }
+  #boot h1 { font-size: clamp(42px,12vw,76px); }
+  #boot p { font-size: clamp(16px,4vw,21px); }
+  #boot footer { display: none; }
+  .btn { padding: 12px 18px; font-size: 17px; }
+  #tour { inset: 10px 8px auto; flex-direction: column; gap: 10px; }
+  #tour button,#tour a { padding: 8px; font-size: 13px; }
+}
+@media (max-height: 520px) and (orientation:landscape) {
+  #boot { background-size: cover; background-position: center; }
+  #boot main { padding: 14px 0; text-shadow: 0 1px 8px #071520; }
+  #boot h1 { font-size: 44px; margin: 3px 0; }
+  #boot p { font-size: 16px; }
+  .row { margin-top: 14px; }
+  #boot footer { display: none; }
+}
+@media (prefers-reduced-motion:reduce) { .btn, #tour button { transition: none; } }
+#review {position:fixed;z-index:8;inset:0;pointer-events:none;display:flex;justify-content:space-between;align-items:flex-start;padding:14px;gap:8px}
+#review :is(a,button), #clips, #windowControls {pointer-events:auto}
+#clipMenu, #clips, #windowControls, #review>a {display:flex;align-items:center;background:#081928ed;border-radius:12px;border:1px solid #bce0f453;padding:4px;box-shadow:0 3px 17px #101a293b}
+#clipMenu, #review a, #windowControls button {font:600 16px Heebo,sans-serif;text-decoration:none;color:white;padding:9px 15px;background-color:#081928ed;border:0;border-radius:8px;cursor:pointer}
+#clipMenu {border:1px solid #bce0f453;margin-bottom:6px}
+#clips {flex-wrap:wrap}
+#clipMenu:hover, #review a:hover, #windowControls button:hover {background-color:#2f485a}
+#review [aria-current] {background:#97e7e1;color:#102233}
+#playClip, #windowControls {position:absolute;left:50%;bottom:7%;transform:translateX(-50%)}
+#playClip {font-size:22px;min-width:220px;box-shadow:0 4px 22px #12182182}
+#review #playClip:hover {transform:translateX(-50%)}
+@media(max-width:800px){#review {flex-wrap:wrap;align-content:flex-start;padding:5px} #review a,#windowControls button {font-size:13px;padding:6px} #tour div{flex-wrap:wrap;justify-content:center}}

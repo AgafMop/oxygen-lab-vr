@@ -4,7 +4,7 @@ import { seatedRigOffset, BENCH_TOP, SEAT_GAP } from './seated.js';
 
 const ROOM = { x0: -3.7, x1: 3.7, z0: -2.7, z1: 2.7 };
 // floor-plan obstacles in three coords (x0, x1, z0, z1)
-const BLOCKS = [[-1.25, 1.25, -1.9, -0.95], [2.5, 3.35, -1.35, 0.25], [3.45, 4, -2.9, -1.1], [0.2, 2.6, 2.4, 3]];
+const BLOCKS = [[-1.25, 1.25, -1.9, -0.95], [2.5, 3.35, -1.35, 0.25], [3.45, 4, -2.9, -1.1], [0.2, 2.6, 2.4, 3], [-3.86,-3.04,-.44,.36]];
 const DESK_EYE = BENCH_TOP + SEAT_GAP;
 
 export function createLocomotion(engine, input) {
@@ -56,6 +56,7 @@ export function createLocomotion(engine, input) {
       const s = stations[id];
       if (!s) throw new Error(`no station ${id}`);
       if (fade) await engine.fade(1, 180);
+      if (!engine.isXR()) pitch = {bench:-.2,summary:-.18,entry:.045,window:.065,generator:-.105}[id] ?? (id.startsWith('case') ? .09 : -.09);
       place(s.pos, s.yaw);
       current = id;
       for (const [k, st] of Object.entries(stations)) if (st.disc) st.disc.visible = k !== id;
