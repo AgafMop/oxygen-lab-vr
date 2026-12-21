@@ -178,7 +178,7 @@ function panelLighting(shader) {
   `);
 }
 
-export function finishHabitat(engine,root,fittings,vista,props) {
+export function finishHabitat(engine,root,fittings,vista,props,rocks) {
   const env = engine.scene.environment;
   root.traverse(o=>{
     const m = o.material;
@@ -195,7 +195,7 @@ export function finishHabitat(engine,root,fittings,vista,props) {
     o.material.envMapIntensity=.44;
     if (['Basil','Seedling'].includes(o.material.name)) o.material.side=THREE.DoubleSide;
   });
-  root.add(fittings,createOutpost(engine,vista),servicePanel(),worktop(env));
+  root.add(fittings,createOutpost(engine,vista,rocks),servicePanel(),worktop(env));
   instrumentDetails(props);
   contacts(engine,root,props);
   const sun = new THREE.DirectionalLight(0xffb073,1.32);

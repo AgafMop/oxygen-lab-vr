@@ -28,11 +28,12 @@ export async function loadLab(engine, base = 'assets/') {
   const { scene, renderer } = engine;
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const texLoader = new THREE.TextureLoader();
-  const [lab, props, robi, lightmap, pano, crew, crewF, fittings, vista] = await Promise.all([
+  const [lab, props, robi, lightmap, pano, crew, crewF, fittings, vista, rocks] = await Promise.all([
     loader.loadAsync(base + 'lab.glb'), loader.loadAsync(base + 'props.glb'), loader.loadAsync(base + 'robi.glb'),
     texLoader.loadAsync(base + 'lab_lightmap.webp'), texLoader.loadAsync(base + 'mars_pano.webp'),
     loader.loadAsync(base + 'crew.glb'), loader.loadAsync(base + 'crew_f.glb'),
     loader.loadAsync(base + 'fittings.glb'), texLoader.loadAsync(base + 'ares.webp'),
+    loader.loadAsync(base + 'rocks.glb'),
   ]);
 
   // ---- environment & background ----
@@ -171,6 +172,6 @@ export async function loadLab(engine, base = 'assets/') {
     o.renderOrder = 2; } });
   if (P.P_rod) { P.P_rod.scale.y *= 1.6; P.P_rod.scale.z *= 1.6; }      // thicker (it lies along its local x)
   reactor(engine,P.P_generatorLiquid);
-  const lights = finishHabitat(engine, root, fittings.scene, vista, P);
+  const lights = finishHabitat(engine, root, fittings.scene, vista, P, rocks.scene);
   return { root, anchors, stationNodes, discs, screens, alarms, props: P, robi: R, glass, dust, crewScene: crew.scene, crewFScene: crewF.scene, alarmLight, lights };
 }

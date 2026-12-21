@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The station, terrain, traffic and dust all live in lab space. Only the remote
 // escarpment is on the horizon, beyond the last row of solar collectors.
-export function createOutpost(engine, horizon) {
+export function createOutpost(engine, horizon, rocks) {
   const world = new THREE.Group();
   world.name = 'TamarExterior';
   world.position.y = -1.18;
@@ -46,7 +46,7 @@ export function createOutpost(engine, horizon) {
     `);
   };
   const lamps = new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false});
-  const regolith = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96});
+  const regolith = new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false});
   // Static geometry shares one draw per finish. Normals retain the bevels.
   function batch(parent) {
     const sets=new Map();
@@ -164,21 +164,28 @@ export function createOutpost(engine, horizon) {
   sleeve.setAttribute('color',new THREE.Float32BufferAttribute(bands,3));
   const sock=new THREE.Mesh(sleeve,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide}));
   sock.position.set(mx+.28,7.26,mz);world.add(sock);
-  for(let i=0;i<1720;i++){
-    const x=(rand()-.5)*89,z=-3.25-rand()*39;
-    if(Math.abs(z+10)<1.3 || (Math.abs(x)<16 && z<-21)) continue;
-    const s=.023+rand()**6*.71;
-    const rock=new THREE.IcosahedronGeometry(s,0);rock.scale(1.32,.48+rand()*.43,1);
-    add(rock,new THREE.Color(.16+rand()*.18,.068+rand()*.035,.04),x,-s*.09,z,.21,rand()*6,.21,regolith);
-    if(s>.1)cast(x,z,s*2,s*3.6,.84);
-    shadow(x-s*.48,z+s*.24,s*2.3,s*1.36,.82);
+  // Blender supplies the exposed rock surfaces, baked lighting and projected
+  // outlines. Paint the latter into the same atlas as the habitat shadows.
+  const field=rocks.getObjectByName('TamarRockField');
+  const outlines=field.userData.groundShadows;
+  for(let i=0;i<outlines.length;){
+    const x=outlines[i++], z=outlines[i++], r=outlines[i++], count=outlines[i++];
+    const falloff=g.createLinearGradient(x,z,x-r*1.35,z+r*2.6);
+    falloff.addColorStop(0,'rgba(36,14,17,.72)');
+    falloff.addColorStop(1,'rgba(48,23,19,.26)');
+    g.fillStyle=falloff;
+    g.beginPath();
+    for(let j=0;j<count;j++)g.lineTo(outlines[i++],outlines[i++]);
+    g.fill();
+    shadow(x,z,r*1.26,r*1.04,.85);
   }
+  field.material=regolith;
+  world.add(rocks);
   finish();
   const groundMap=new THREE.CanvasTexture(c);groundMap.colorSpace=THREE.SRGBColorSpace;groundMap.anisotropy=8;
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(128,64),new THREE.MeshBasicMaterial({map:groundMap,toneMapped:false}));
   ground.rotation.x=-Math.PI/2;ground.position.z=-32;
-  ground.material.onBeforeCompile=sh=>{
-    sh.fragmentShader=`
+  const noiseGLSL=`
       float granule(vec2 uv){
         vec3 p=fract(vec3(uv.xyx)*.1031);
         p+=dot(p,p.yzx+33.33);
@@ -189,7 +196,29 @@ export function createOutpost(engine, horizon) {
         f=f*f*(3.-2.*f);
         return mix(mix(granule(i),granule(i+vec2(1,0)),f.x),mix(granule(i+vec2(0,1)),granule(i+1.),f.x),f.y);
       }
-    `+sh.fragmentShader.replace('#include <color_fragment>',`
+  `;
+  // Continuous stone grain across the cuts, with finer bands fading at distance.
+  regolith.onBeforeCompile=sh=>{
+    sh.vertexShader='varying vec3 rockPos;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      rockPos=(modelMatrix*vec4(position,1.)).xyz;
+    `);
+    sh.fragmentShader='varying vec3 rockPos;\n'+noiseGLSL+sh.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 p=rockPos;
+      vec2 uv=p.xz+vec2(.43,1.36)*p.y;
+      vec2 crosscut=p.xy-vec2(.53,.7)*p.z;
+      float patchiness=sand(uv*5.8);
+      float grain=.5*(sand(uv*43.)+sand(crosscut*57.));
+      float height=p.y+.17*p.x+.081*p.z+.085*patchiness;
+      float vein=sand(vec2(uv.x*2.9,height*55.));
+      float detail=1.-smoothstep(.008,.052,length(fwidth(p)));
+      float pits=smoothstep(.63,.95,sand(crosscut*89.));
+      diffuseColor.rgb*=.81+.38*patchiness+detail*(1.13*(grain-.5)+.52*(vein-.5)-.46*pits);
+    `);
+  };
+  ground.material.onBeforeCompile=sh=>{
+    sh.fragmentShader=noiseGLSL+sh.fragmentShader.replace('#include <color_fragment>',`
       vec2 p=(vMapUv-vec2(.5,0.))*vec2(128.,64.);
       float f=sand(p*.49);
       float ridges=sand(p*vec2(1.1,14.)+f*3.);
