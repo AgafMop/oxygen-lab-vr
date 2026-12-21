@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { cabinSand } from '../fx/sand.js';
 import { createOutpost } from './outpost.js';
 
 export const paint = {
@@ -178,7 +179,7 @@ function panelLighting(shader) {
   `);
 }
 
-export function finishHabitat(engine,root,fittings,vista,props,rocks) {
+export function finishHabitat(engine,root,fittings,vista,props,rocks,rover,weather) {
   const env = engine.scene.environment;
   root.traverse(o=>{
     const m = o.material;
@@ -189,13 +190,18 @@ export function finishHabitat(engine,root,fittings,vista,props,rocks) {
     if(['M_floor','M_panel','M_panelWarm','M_panelLow'].includes(m.name)) m.onBeforeCompile=panelLighting;
     if(m.name==='M_floor') m.roughness=.64;
   });
+  const leaves=new Set();
   fittings.traverse(o=>{
     if (!o.isMesh) return;
     o.material.envMap=env;
     o.material.envMapIntensity=.44;
-    if (['Basil','Seedling'].includes(o.material.name)) o.material.side=THREE.DoubleSide;
+    if (['Basil','Seedling'].includes(o.material.name)) {
+      o.material.side=THREE.DoubleSide;
+      leaves.add(o.material);
+    }
   });
-  root.add(fittings,createOutpost(engine,vista,rocks),servicePanel(),worktop(env));
+  engine.onFrame(cabinSand(root,weather,leaves));
+  root.add(fittings,createOutpost(engine,vista,rocks,rover,weather),servicePanel(),worktop(env));
   instrumentDetails(props);
   contacts(engine,root,props);
   const sun = new THREE.DirectionalLight(0xffb073,1.32);

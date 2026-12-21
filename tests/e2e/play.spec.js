@@ -123,7 +123,7 @@ test('review: working window, dial contact and isolated results', async ({ page 
   page.on('pageerror',e=>errors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.goto('/?test&review=window');
-  await expect(page.locator('#clips a')).toHaveCount(6);
+  await expect(page.locator('#clips a')).toHaveCount(7);
   await page.evaluate(()=>localStorage.setItem('oxylab.v1','"original"'));
   const outside=()=>page.evaluate(()=>{
     const c=window.__ctx, world=c.lab.root.getObjectByName('TamarExterior');
@@ -149,6 +149,45 @@ test('review: working window, dial contact and isolated results', async ({ page 
   await page.waitForFunction(()=>window.__gameDone===true);
   expect(await page.evaluate(()=>localStorage.getItem('oxylab.v1'))).toBe('"original"');
   await expectTextFits(page);
+  expect(errors).toEqual([]);
+});
+
+test('weather: tyre travel, dust wake, outside front and indoor recovery', async ({page})=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.goto('/?test&review=window');
+  await page.waitForFunction(()=>window.__ctx?.loco?.current==='window');
+  const travel=await page.evaluate(async()=>{
+    const {lab,engine}=window.__ctx;
+    const rover=lab.root.getObjectByName('TamarRover');
+    const wheels=rover.getObjectByName('RollingWheels');
+    const angles=()=>Array.from({length:wheels.count},(_,i)=>{
+      const m=wheels.instanceMatrix.array;
+      return Math.atan2(m[16*i+1],m[16*i]);
+    });
+    const before=angles(), start=rover.position.x;
+    while(rover.position.x-start<.22)await engine.nextFrame();
+    const delta=(rover.position.x-start)/.48;
+    return {errors:angles().map((a,i)=>Math.abs(Math.sin((a-before[i]+delta)/2))),
+      wake:rover.getObjectByName('WheelWake').visible};
+  });
+  expect(travel.wake).toBe(true);
+  expect(travel.errors).toHaveLength(6);
+  expect(Math.max(...travel.errors)).toBeLessThan(.001);
+  await page.waitForFunction(()=>window.__ctx.lab.weather.swirl>.65);
+  expect(await page.evaluate(()=>window.__ctx.lab.weather.cabin)).toBe(0);
+  await page.goto('/?test&review=storm&auto&animspeed=2');
+  await page.click('#playClip');
+  await page.waitForFunction(()=>window.__ctx.lab.weather.storm>.11 && window.__ctx.lab.weather.storm<.4);
+  expect(await page.evaluate(()=>window.__ctx.lab.weather.cabin)).toBe(0);
+  await page.waitForFunction(()=>window.__ctx.loco.current==='robot'&&window.__ctx.lab.weather.cabin>.9);
+  const active=()=>page.evaluate(()=>['SandFront','WindowSand','CabinGrit','VentDust'].map(n=>window.__ctx.lab.root.getObjectByName(n).visible));
+  expect(await active()).toEqual([true,true,true,true]);
+  await page.waitForFunction(()=>window.__gameDone);
+  expect(await active()).toEqual([false,false,false,false]);
+  expect(await page.evaluate(()=>window.__ctx.engine.scene.backgroundIntensity)).toBe(1);
   expect(errors).toEqual([]);
 });
 

@@ -1,7 +1,6 @@
 // Chapter 3 story events: Azoulay sets the generator to 60, a leaking stopper, and the dust storm hitting mid-trial.
 import * as THREE from 'three';
 import { createFigure } from '../lab/crew.js';
-import { createStorm } from '../fx/storm.js';
 import { boardAtStation } from './kit.js';
 import { makeTween } from '../core/tween.js';
 
@@ -89,25 +88,71 @@ export function leakFx(ctx, scope, flask, { subtle = false } = {}) {
   return () => { off(); engine.scene.remove(mesh); };
 }
 
-/** The storm hits the base: window darkens with a dust wall, lights flicker to emergency red. Returns a `clear()` fn. */
+/** One pressure front drives the view through the glass, the cabin and the sound. */
 export async function stormHits(ctx, scope) {
-  const { engine, mood, audio } = ctx;
-  const storm = createStorm(ctx, { center: new THREE.Vector3(0, 0, 0), azimuth: Math.PI, arc: 1.6, particles: false });   // no dust inside the lab
-  scope.add(storm);
-  storm.state.radius = 120; storm.state.height = 70;
-  ctx.storyPhase = 'storm';
-  audio.sfx('rumble'); audio.sfx('wind', 0.7);
-  scope.add(() => { audio.sfx('wind', 0); engine.scene.backgroundIntensity = 1; });
-  const sky = (to, ms) => new Promise(res => { const from = engine.scene.backgroundIntensity; let k = 0; const o = engine.onFrame(dt => { k = Math.min(1, k + dt * 1000 / Math.max(1, ms / (ctx.animSpeed ?? (ctx.auto ? 8 : 1)))); engine.scene.backgroundIntensity = from + (to - from) * k; if (k >= 1) { o(); res(); } }); });
-  await Promise.all([storm.fadeIn(800), storm.approach(3500, 10), sky(0.3, 3000)]);
-  mood.set({ flicker: 0.6 }); audio.sfx('alarm');
-  await Promise.all([mood.to('light', 0.4, 900), mood.to('alarm', 1, 900)]);
-  if (ctx.params.has('hold')) await scope.guard(new Promise(r => setTimeout(r, 4000)));
+  const { engine, mood, audio, lab:{weather} }=ctx;
+  const tween=makeTween(engine,ctx.animSpeed);
+  const before={...mood.state};
+  const sky=engine.scene.backgroundIntensity;
+  let active=true;
+  function setForce(f) {
+    if(!active)return;
+    weather.storm=f;
+    weather.cabin=THREE.MathUtils.smoothstep(f,.42,1);
+    engine.scene.backgroundIntensity=sky*(1-.69*f);
+    mood.set({
+      light:THREE.MathUtils.lerp(before.light,.39,weather.cabin),
+      flicker:.54*weather.cabin,
+      alarm:THREE.MathUtils.smoothstep(f,.69,1)
+    });
+  }
+  function reset(){
+    if(!active)return;
+    setForce(0);
+    active=false;
+    mood.set(before);
+    audio.sfx('wind',0);
+    ctx.storyPhase=null;
+  }
+  scope.add(reset);
+  ctx.storyPhase='storm';
+  audio.sfx('rumble');audio.sfx('wind',.42);
+  await scope.guard(tween(1950,k=>setForce(.58*k)));
+  audio.sfx('grit');audio.sfx('wind',.78);
+  await scope.guard(tween(1580,k=>setForce(.58+.42*k)));
+  audio.sfx('alarm');
+  if(ctx.params.has('hold'))await scope.guard(new Promise(r=>setTimeout(r,4000)));
   await scope.say('storm_1');
-  return async () => {
-    audio.sfx('wind', 0);
-    await Promise.all([storm.clear(1500), sky(1, 2000), mood.to('light', 0.85, 1500), mood.to('alarm', 0, 1500), mood.to('flicker', 0, 800)]);
-    storm.dispose();
-    ctx.storyPhase = null;
+  audio.sfx('wind',.46);
+  return async ()=>{
+    audio.sfx('wind',0);
+    await scope.guard(tween(2400,k=>setForce(1-k)));
+    reset();
   };
+}
+
+export async function previewStorm(ctx,scope) {
+  const {engine,loco,robi,robotApp:rapp,lab}=ctx;
+  await engine.fade(1,180);
+  await loco.goTo('window',{fade:false});
+  rapp.reset();rapp.robotPrep();
+  await rapp.setBath(40,100);
+  await engine.nextFrame();
+  await engine.fade(0,300);
+  await scope.wait(950);
+  const clear=await stormHits(ctx,scope);
+  await engine.fade(1,180);
+  await loco.goTo('robot',{fade:false});
+  robi.placeNear(lab.anchors.A_robotBench.getWorldPosition(new THREE.Vector3()),new THREE.Vector3(-.45,0,.75),{instant:true});
+  await engine.nextFrame();
+  await engine.fade(0,220);
+  robi.face('oops');robi.gesture('point');
+  await Promise.all([rapp.setBath(32,1800),rapp.runTrial(21,2.4)]);
+  robi.face('think');
+  await scope.say('storm_2');
+  await scope.wait(1100);
+  await clear();
+  await rapp.setBath(40,1000);
+  robi.face('happy');
+  await scope.say('storm_ok');
 }

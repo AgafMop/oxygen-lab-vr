@@ -54,6 +54,10 @@ export function createAudio(ui, { fast = false } = {}) {
     boil: () => { noise(2.5, { vol: 0.1, type: 'lowpass', f: 400, attack: 0.4 }); for (let i = 0; i < 18; i++) tone(200 + Math.random() * 300, 0.05, 'sine', 0.05, Math.random() * 2.3); },
     alarm: () => { for (let i = 0; i < 3; i++) { tone(740, 0.25, 'sawtooth', 0.05, i * 0.6); tone(520, 0.25, 'sawtooth', 0.05, i * 0.6 + 0.3); } },
     wind: level => windLoop(level),
+    grit: () => {
+      noise(2.6,{type:'bandpass',f:1700,f2:560,q:1.2,vol:.09,attack:.36});
+      for(let i=0;i<32;i++)noise(.028,{type:'bandpass',f:1500+Math.random()*2400,q:3,vol:.037,when:Math.random()*2.25});
+    },
     rumble: () => { tone(45, 2.5, 'sine', 0.35, 0, 30); noise(2.5, { vol: 0.25, type: 'lowpass', f: 250, attack: 0.6 }); },
     sparks: () => { for (let i = 0; i < 10; i++) noise(0.05, { vol: 0.12, type: 'highpass', f: 3000, when: Math.random() * 0.8 }); },
     whoosh: () => noise(0.7, { vol: 0.1, f: 300, f2: 2500, q: 0.8, attack: 0.2 }),

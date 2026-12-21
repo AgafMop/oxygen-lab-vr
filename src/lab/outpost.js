@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { surveyVehicle } from './rover.js';
+import { exteriorSand } from '../fx/sand.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The station, terrain, traffic and dust all live in lab space. Only the remote
 // escarpment is on the horizon, beyond the last row of solar collectors.
-export function createOutpost(engine, horizon, rocks) {
+export function createOutpost(engine, horizon, rocks, roverModel, weather) {
   const world = new THREE.Group();
   world.name = 'TamarExterior';
   world.position.y = -1.18;
@@ -94,8 +96,8 @@ export function createOutpost(engine, horizon, rocks) {
     g.fillStyle=mask;g.beginPath();g.roundRect(-w*.5,-.05,w,len,w*.38);g.fill();g.restore();
   }
   for (let j=0;j<2;j++){
-    g.fillStyle='#592c2245';g.fillRect(-64,-10.55+j*1.12,128,.27);
-    for(let i=-63;i<63;i+=.24)g.fillRect(i,-10.55+j*1.12,.055,.27);
+    g.fillStyle='#592c2245';g.fillRect(-64,-11.04+j*1.712,128,.37);
+    for(let i=-63;i<63;i+=.24)g.fillRect(i,-11.04+j*1.712,.055,.37);
   }
   const domes=[[-11.6,-26,4.25],[1.4,-32,6.25],[12,-26,3.45],[24,-38,4.7],[-25,-39,4.5]];
   for(const [x,z,r] of domes){
@@ -232,39 +234,8 @@ export function createOutpost(engine, horizon, rocks) {
   };
   world.add(ground);
 
-  const rover=new THREE.Group(); world.add(rover);
-  const car=batch(rover);
-  car.box(iron,0,.64,0,3.3,.38,1.26);
-  car.box(hull,.03,1,0,2.86,.58,1.41);
-  car.box(trim,.04,.89,0,2.88,.12,1.44);
-  car.box(dark,.46,1.48,0,1.62,.52,1.29);
-  car.box(hull,.46,1.79,0,1.76,.13,1.39);
-  car.box(hull,.41,1.45,0,.075,.57,1.35);
-  car.pole(iron,-.98,1.87,0,.036,1.43);
-  car.box(0xff8331,-.98,2.57,0,.115,.116,.11,0,0,0,lamps);
-  for(const s of [-1,1]){
-    for(const x of [-1.24,0,1.24]){
-      car.pole(0x201a1c,x,.398,.825*s,.404,.29,Math.PI/2);
-      car.pole(iron,x,.398,.984*s,.214,.05,Math.PI/2);
-      car.pole(trim,x,.398,1.02*s,.106,.035,Math.PI/2);
-    }
-    car.box(0xffffde,1.48,1.073,s*.5,.08,.17,.23,0,0,0,lamps);
-  }
-  car.box(iron,-.84,1.42,0,.91,.34,1.26);
-  for(let i=0;i<7;i++)car.box(dark,-1.21+i*.118,1.42,0,.051,.225,1.28);
-  for(const s of [-1,1]){
-    car.box(iron,.73,1.30,s*.687,1.42,.065,.062);
-    car.box(iron,.71,1.81,s*.687,1.62,.065,.062);
-    car.box(dark,1.45,.71,s*.48,.18,.14,.53);
-    for(let j=0;j<3;j++)car.box(iron,.74,1.88+j*.04,s*.48,1.3,.026,.065);
-  }
-  car.finish();
-  const penumbra=new THREE.Mesh(new THREE.CircleGeometry(1,32),new THREE.MeshBasicMaterial({color:0x2a1817,transparent:true,opacity:.64,depthWrite:false}));
-  penumbra.rotation.x=-Math.PI/2;penumbra.scale.set(2.53,1.14,1);penumbra.position.set(-.44,.013,.14);rover.add(penumbra);
-
-  const tread=new THREE.InstancedMesh(new THREE.BoxGeometry(.088,.034,.303),new THREE.MeshStandardMaterial({color:0x302323}),96);
-  const spin=new THREE.Matrix4();
-  rover.add(tread);
+  const drive=surveyVehicle(world,roverModel);
+  const blow=exteriorSand(world,weather);
   const haze=new THREE.Mesh(new THREE.PlaneGeometry(68,7),new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{time:{value:0},wind:{value:0}},
     vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -289,15 +260,17 @@ export function createOutpost(engine, horizon, rocks) {
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let t=0;
   engine.onFrame(dt=>{
-    t+=dt;
     world.visible=engine.rig.position.x<10 && engine.rig.position.y>-10;
-    if(!world.visible)return;
+    if(!world.visible||!world.parent.visible)return;
+    t+=dt;
+    blow(t,reduced);
+    drive(dt,t,weather.storm);
     const k=light.value=engine.scene.backgroundIntensity;
     ground.material.color.setScalar(k);
     metal.color.setScalar(.5*k); regolith.color.setScalar(k);
     const u=haze.material.uniforms;
     u.time.value=t;
-    u.wind.value=Math.max((1-k)*1.38,reduced?0:.07+.86*Math.pow(.5+.5*Math.sin(t*.47-.8),5));
+    u.wind.value=Math.max(weather.storm,weather.swirl*.82,reduced?0:.055+.4*Math.pow(.5+.5*Math.sin(t*.47-.8),5));
     const wind=u.wind.value;
     for(let j=0;j<fabric.count;j++){
       const x=rest[j*3],w=x/3.25;
@@ -307,15 +280,6 @@ export function createOutpost(engine, horizon, rocks) {
     fabric.needsUpdate=true;
     drift.position.x=reduced?0:Math.sin(t*.39)*4;
     beacon.scale.setScalar(.86+.4*Math.sin(t*2.2));
-    rover.position.set(reduced?-5:((t*1.12+28)%72)-36,0,-10);
-    if(Math.abs(rover.position.x)<28){
-      let j=0;
-      for(const s of [-1,1])for(const x of [-1.24,0,1.24])for(let i=0;i<16;i++){
-        const a=i*Math.PI/8+rover.position.x/.4;
-        tread.setMatrixAt(j++,spin.makeRotationZ(-a).setPosition(x+.392*Math.sin(a),.4+.392*Math.cos(a),s*.825));
-      }
-      tread.instanceMatrix.needsUpdate=true;
-    }
   });
   return world;
 }

@@ -19,7 +19,7 @@ import * as ch1 from './chapters/ch1_hypothesis.js';
 import { createMood } from './fx/mood.js';
 import { createLabSigns } from './ui/labSigns.js';
 import { createGraphWall } from './ui/graphWall.js';
-import { azoulayScene } from './chapters/ch3_events.js';
+import { azoulayScene, previewStorm } from './chapters/ch3_events.js';
 import * as ch2 from './chapters/ch2_bench.js';
 import * as ch3 from './chapters/ch3_robot.js';
 import * as ch4 from './chapters/ch4_graph.js';
@@ -194,7 +194,7 @@ async function boot() {
 }
 
 async function reviewScene() {
-  const sceneIds = { window:'החלון', intro:'סרט הפתיחה', azoulay:'ד״ר אזולאי', rescue:'הצלת הבסיס', life:'המסדרון', end:'הסיום' };
+  const sceneIds = { window:'החלון', intro:'סרט הפתיחה', azoulay:'ד״ר אזולאי', storm:'סופת חול', rescue:'הצלת הבסיס', life:'המסדרון', end:'הסיום' };
   $('boot').hidden = true;
   $('review').hidden = false;
   for (const [id,label] of Object.entries(sceneIds)) {
@@ -217,7 +217,8 @@ async function reviewScene() {
     $('clips').hidden=!$('clips').hidden;
     toggle.setAttribute('aria-expanded',String(!$('clips').hidden));
   };
-  const chapter=review==='azoulay'?'robot':review;
+  const story=review==='azoulay'||review==='storm';
+  const chapter=story?'robot':review;
   seedFor(chapter);
   if (review==='end'||review==='life') {
     game.s.flags.rescued=true;
@@ -236,9 +237,16 @@ async function reviewScene() {
     toggle.click();
     resolve();
   }; });
-  if (review==='azoulay') {
+  if (story) {
     const scope=createScope(ctx);
-    try { await azoulayScene(ctx,scope); } finally {scope.cleanup();}
+    try {
+      if(review==='storm'){
+        ctx.graph=createGraphWall(ctx,ctx.lab.anchors.A_graphWall);
+        ctx.graph.update();
+        ctx.robotApp=createApparatus(ctx,{at:'robot'});
+        await previewStorm(ctx,scope);
+      } else await azoulayScene(ctx,scope);
+    } finally {scope.cleanup();}
   } else await runChapter(review);
   window.__gameDone=true;
   if (review!=='end') {

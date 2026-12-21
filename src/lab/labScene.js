@@ -28,12 +28,12 @@ export async function loadLab(engine, base = 'assets/') {
   const { scene, renderer } = engine;
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const texLoader = new THREE.TextureLoader();
-  const [lab, props, robi, lightmap, pano, crew, crewF, fittings, vista, rocks] = await Promise.all([
+  const [lab, props, robi, lightmap, pano, crew, crewF, fittings, vista, rocks, rover] = await Promise.all([
     loader.loadAsync(base + 'lab.glb'), loader.loadAsync(base + 'props.glb'), loader.loadAsync(base + 'robi.glb'),
     texLoader.loadAsync(base + 'lab_lightmap.webp'), texLoader.loadAsync(base + 'mars_pano.webp'),
     loader.loadAsync(base + 'crew.glb'), loader.loadAsync(base + 'crew_f.glb'),
     loader.loadAsync(base + 'fittings.glb'), texLoader.loadAsync(base + 'ares.webp'),
-    loader.loadAsync(base + 'rocks.glb'),
+    loader.loadAsync(base + 'rocks.glb'), loader.loadAsync(base + 'rover.glb'),
   ]);
 
   // ---- environment & background ----
@@ -121,6 +121,7 @@ export async function loadLab(engine, base = 'assets/') {
   scene.add(alarmLight);
 
   // ---- dust motes ----
+  const weather = { storm:0, cabin:0, swirl:0 };
   const N = 260, pos = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) pos.set([(Math.random() - 0.5) * 7.4, Math.random() * 2.8 + 0.1, (Math.random() - 0.5) * 5.6], i * 3);
   const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -129,7 +130,15 @@ export async function loadLab(engine, base = 'assets/') {
   engine.onFrame(dt => {
     const a = dustGeo.attributes.position.array;
     const phase = performance.now() * 0.0002;
-    for (let i = 0; i < N; i++) { a[i * 3 + 1] += dt * 0.015 * Math.sin(i + phase); }
+    dust.material.opacity=.4+.29*weather.cabin;
+    for (let i=0;i<N;i++) {
+      const j=i*3;
+      a[j+1]+=dt*.015*Math.sin(i+phase);
+      if(weather.cabin>0){
+        a[j+2]+=dt*weather.cabin*(1.29+.55*Math.sin(i+phase));
+        if(a[j+2]>2.8)a[j+2]-=5.6;
+      }
+    }
     dustGeo.attributes.position.needsUpdate = true;
   });
 
@@ -172,6 +181,6 @@ export async function loadLab(engine, base = 'assets/') {
     o.renderOrder = 2; } });
   if (P.P_rod) { P.P_rod.scale.y *= 1.6; P.P_rod.scale.z *= 1.6; }      // thicker (it lies along its local x)
   reactor(engine,P.P_generatorLiquid);
-  const lights = finishHabitat(engine, root, fittings.scene, vista, P, rocks.scene);
-  return { root, anchors, stationNodes, discs, screens, alarms, props: P, robi: R, glass, dust, crewScene: crew.scene, crewFScene: crewF.scene, alarmLight, lights };
+  const lights = finishHabitat(engine, root, fittings.scene, vista, P, rocks.scene, rover.scene, weather);
+  return { root, anchors, stationNodes, discs, screens, alarms, props: P, robi: R, glass, dust, weather, crewScene: crew.scene, crewFScene: crewF.scene, alarmLight, lights };
 }
