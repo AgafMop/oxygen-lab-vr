@@ -109,5 +109,14 @@
 <button id="skip" class="btn alt" type="button" hidden style="position:fixed;top:14px;left:14px;z-index:7;font-size:15px;padding:8px 16px">דילוג על הפתיחה</button>
 <div id="o2" hidden><span>O₂</span><b>06:00</b><div class="bar"><i style="width:100%"></i></div></div>
 <script type="module" src="src/main.js"></script>
+<script id="openedAsFile">
+  // opened by double-clicking the file: the browser blocks the game's code, so say it and lead to the live lab
+  if (location.protocol === 'file:') {
+    const b = document.getElementById('enter'), a = document.createElement('a');
+    a.className = 'btn'; a.href = 'https://agafmop.github.io/oxygen-lab-vr/'; a.textContent = 'פתיחת הניסוי באינטרנט'; a.style.textDecoration = 'none';
+    const p = document.createElement('p'); p.textContent = 'הניסוי לא נפתח מתוך קובץ במחשב. לחצו כדי לפתוח אותו באינטרנט:';
+    b.replaceWith(a); a.parentElement.before(p);
+  }
+</script>
 </body>
 </html>
