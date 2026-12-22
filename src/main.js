@@ -8,6 +8,7 @@ import { loadLab } from './lab/labScene.js';
 import { createApparatus } from './lab/apparatus.js';
 import { createRobi } from './lab/robi.js';
 import * as THREE from 'three';
+import { createExitLab } from './ui/exitLab.js';
 import { createGame } from './game/state.js';
 import { createStorage } from './game/storage.js';
 import { CHAPTERS } from './game/config.js';
@@ -257,6 +258,8 @@ async function reviewScene() {
     play.hidden=false;
   }
 }
+
+ctx.exit = createExitLab(ctx, { note: 'ההתקדמות נשמרת, ואפשר להמשיך מהפרק שעצרתם בו.' });
 
 async function start(vr) {
   $('boot').hidden = true;
